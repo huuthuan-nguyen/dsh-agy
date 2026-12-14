@@ -109,13 +109,14 @@ export function compareVersions(left: string, right: string): number {
   return comparePrerelease(a.prerelease, b.prerelease)
 }
 
-/** The exclusive upper bound a caret clause implies. */
+/** The exclusive upper bound a caret clause implies (`-0` excludes prereleases of the next line, matching node-semver). */
 function caretUpperBound(clause: CaretClause): string {
   // Caret on 0.x is the minor that is fixed, which is why `^0.1.5-rc.1` does not
-  // admit 0.2.0: matching that release line needs its own clause.
-  if (clause.major > 0) return `${clause.major + 1}.0.0`
-  if (clause.minor > 0) return `0.${clause.minor + 1}.0`
-  return `0.0.${clause.patch + 1}`
+  // admit 0.2.0 and `^0.2.0-rc.1` does not admit 0.3.0-rc.1: matching each
+  // release line needs its own clause.
+  if (clause.major > 0) return `${clause.major + 1}.0.0-0`
+  if (clause.minor > 0) return `0.${clause.minor + 1}.0-0`
+  return `0.0.${clause.patch + 1}-0`
 }
 
 function upperBoundOf(range: string, version: string): CaretClause | undefined {

@@ -19,9 +19,10 @@ import {
 
 describe('parseCaretRange', () => {
   it('parses the clauses this package declares', () => {
-    expect(parseCaretRange('^0.1.5-rc.1 || ^0.2.0-rc.1')).toEqual([
+    expect(parseCaretRange('^0.1.5-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1')).toEqual([
       { major: 0, minor: 1, patch: 5, prerelease: 'rc.1' },
       { major: 0, minor: 2, patch: 0, prerelease: 'rc.1' },
+      { major: 0, minor: 3, patch: 0, prerelease: 'rc.1' },
     ])
   })
 
@@ -49,13 +50,11 @@ describe('satisfiesCaretRange', () => {
     expect(satisfiesCaretRange(range, '1.0.0')).toBe(false)
   })
 
-  it('admits a prerelease of the exclusive upper bound, agreeing with the loader gate', () => {
-    // `^0.2.0-rc.1` is `>=0.2.0-rc.1 <0.3.0`, and 0.3.0-rc.1 ranks BELOW 0.3.0,
-    // so semver admits it. The DSH loader evaluates the same range with
-    // `semver.satisfies(..., { includePrerelease: true })`, and this module must
-    // agree with it: measuring a different set than the gate admits would make
-    // a green run here meaningless there.
-    expect(satisfiesCaretRange(range, '0.3.0-rc.1')).toBe(true)
+  it('excludes prereleases of the exclusive upper bound, agreeing with the loader gate', () => {
+    // `^0.2.0-rc.1` is `>=0.2.0-rc.1 <0.3.0-0`: `semver.satisfies(..., { includePrerelease: true })`
+    // excludes `0.3.0-rc.1`, which is why 0.3.0 needs its own `|| ^0.3.0-rc.1` clause.
+    expect(satisfiesCaretRange(range, '0.3.0-rc.1')).toBe(false)
+    expect(satisfiesCaretRange(`${range} || ^0.3.0-rc.1`, '0.3.0-rc.1')).toBe(true)
     expect(compareVersions('0.3.0-rc.1', '0.3.0')).toBeLessThan(0)
   })
 
@@ -80,18 +79,22 @@ describe('satisfiesCaretRange', () => {
 
 describe('rangeLines', () => {
   it('names one line per clause, deduplicated and in declaration order', () => {
-    expect(rangeLines('^0.1.5-rc.1 || ^0.2.0-rc.1')).toEqual(['0.1', '0.2'])
+    expect(rangeLines('^0.1.5-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1')).toEqual(['0.1', '0.2', '0.3'])
     expect(rangeLines('^0.1.5-rc.1 || ^0.1.7-rc.1')).toEqual(['0.1'])
   })
 })
 
 describe('newestPerLine', () => {
-  const published = ['0.1.0-rc.2', '0.1.1-rc.1', '0.1.5-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1']
+  const published = ['0.1.0-rc.2', '0.1.1-rc.1', '0.1.5-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.2-rc.5', '0.3.0-rc.1']
 
   it('measures every claimed line, not just the newest overall', () => {
-    // The gate's whole point is that a green run covers BOTH vocabularies, so a
-    // 0.1.x pick must survive a 0.2.x release shipping.
-    expect(newestPerLine('^0.1.5-rc.1 || ^0.2.0-rc.1', published)).toEqual(['0.1.7-rc.2', '0.2.0-rc.1'])
+    // The gate's whole point is that a green run covers EVERY claimed vocabulary,
+    // so a 0.1.x and 0.2.x pick survive a 0.3.x release shipping.
+    expect(newestPerLine('^0.1.5-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1', published)).toEqual([
+      '0.1.7-rc.2',
+      '0.2.2-rc.5',
+      '0.3.0-rc.1',
+    ])
   })
 
   it('throws when a claimed line has no published version', () => {

@@ -163,7 +163,11 @@ export interface AgyAdapterOptions {
   }): void
 }
 
-const UPSTREAM_ERROR_CODE = 'UPSTREAM'
+// `dsh-llm` 0.2.1+ narrows LlmError's constructor `code` parameter to
+// `BuiltinLlmFailureCode`, while 0.1.5 / 0.2.0-rc.1 take `string` and do not
+// export that type. Derive the parameter type from `LlmError` so `'UPSTREAM'`
+// stays the wire/test code across every line (runtime accepts any non-empty string).
+const UPSTREAM_ERROR_CODE = 'UPSTREAM' as ConstructorParameters<typeof LlmError>[1]
 /** First-class DSH retryable code: the default retry policy honors SERVER (5xx), not UPSTREAM. */
 const SERVER_ERROR_CODE = 'SERVER'
 
@@ -445,7 +449,7 @@ export class AgyAdapter extends LlmAdapter {
     if (!session) {
       throw new LlmError(
         'No agy account configured — run `dsh-agy login` to authenticate.',
-        'NO_CREDENTIAL',
+        'MISSING_CREDENTIAL',
       )
     }
 
